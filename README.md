@@ -92,6 +92,15 @@ Verified end to end on 2026-11-02 in headless Chrome with a fake microphone and 
 31-prompt session including early Stop taps, auto-stop extensions, an accidental double tap, a redo, and a failed
 part that Retry re-sent alone (62 WAVs + 2 meta files, durations and metadata as designed).
 
+## Interruptions (2026-12-24)
+
+- **Saved on the device.** Every kept take and the session state go to IndexedDB (`kws-v5-recorder`), so a
+  reload, a closed tab or a crash offers "Welcome back" and continues at the next take. Uploads resume per part.
+- **Phone calls and other apps taking the mic.** The page watches the track (`ended`, `mute`), the audio
+  context, page visibility and whether audio is still arriving. A take cut by a lost mic is discarded; the mic
+  reconnects by itself when possible, otherwise a "Turn microphone back on" button appears in the same spot.
+  Every loss, recovery and resume is logged in `meta.json` (`micEvents`, `resumes`; schema `v5-collector-3`).
+
 ## Collect
 
 ```bash

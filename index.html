@@ -1,153 +1,231 @@
 <title>Voice Command Recorder</title>
 <meta name="description" content="Record a few short voice commands to help train an on-device fitness voice model.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
 <style>
+  /* Apple-style recorder. One spacing scale on an 8 px grid, three steps: --s1 8 (inside a group), --s2 16 (between
+     related items), --s3 32 (between sections, around large text). Heights, radii and line heights are multiples of 8. */
   :root{
-    --bg:#13161b; --surface:#1c2027; --surface2:#242a33; --line:#2f3742;
-    --ink:#eef1f4; --muted:#98a4b0; --accent:#ffb020; --rec:#ff4d4f; --ok:#3dd68c;
-    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
-    --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --s1:8px; --s2:16px; --s3:32px;
+    --r1:8px; --r2:16px;
+    --bg:#f2f2f7; --card:#ffffff; --fill:#e5e5ea; --fill2:#f2f2f7; --ring:#d1d1d6;
+    --label:#000000; --label2:rgba(60,60,67,.62); --label3:rgba(60,60,67,.38); --sep:rgba(60,60,67,.18);
+    --tint:#ff9500; --on-tint:#1c1c1e; --tint-soft:rgba(255,149,0,.16); --tint-text:#b35900;
+    --red:#ff3b30; --green:#34c759; --neutral-soft:rgba(118,118,128,.14);
+    --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;
+    --font-d:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Helvetica,Arial,sans-serif;
+    color-scheme:light;
   }
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+    --bg:#000000; --card:#1c1c1e; --fill:#3a3a3c; --fill2:#2c2c2e; --ring:#48484a;
+    --label:#ffffff; --label2:rgba(235,235,245,.62); --label3:rgba(235,235,245,.32); --sep:rgba(84,84,88,.6);
+    --tint:#ff9f0a; --on-tint:#000000; --tint-soft:rgba(255,159,10,.2); --tint-text:#ffb340;
+    --red:#ff453a; --green:#30d158; --neutral-soft:rgba(118,118,128,.32); color-scheme:dark; } }
+  :root[data-theme="dark"]{
+    --bg:#000000; --card:#1c1c1e; --fill:#3a3a3c; --fill2:#2c2c2e; --ring:#48484a;
+    --label:#ffffff; --label2:rgba(235,235,245,.62); --label3:rgba(235,235,245,.32); --sep:rgba(84,84,88,.6);
+    --tint:#ff9f0a; --on-tint:#000000; --tint-soft:rgba(255,159,10,.2); --tint-text:#ffb340;
+    --red:#ff453a; --green:#30d158; --neutral-soft:rgba(118,118,128,.32); color-scheme:dark; }
   *{box-sizing:border-box}
   html,body{margin:0}
-  body{
-    background:var(--bg); color:var(--ink); font-family:var(--sans);
-    line-height:1.5; -webkit-font-smoothing:antialiased;
-    min-height:100dvh; display:flex; justify-content:center;
-    padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));
-  }
-  .wrap{width:100%; max-width:520px; display:flex; flex-direction:column; gap:20px}
-  header{display:flex; align-items:center; justify-content:space-between; gap:12px}
-  .brand{display:flex; align-items:center; gap:9px; font-weight:650; letter-spacing:.01em}
-  .dot{width:11px; height:11px; border-radius:50%; background:var(--accent); box-shadow:0 0 0 4px rgba(255,176,32,.15)}
-  .count{font-family:var(--mono); font-size:.82rem; color:var(--muted); font-variant-numeric:tabular-nums}
-  .bar{height:5px; background:var(--surface2); border-radius:99px; overflow:hidden}
-  .bar>i{display:block; height:100%; width:0; background:var(--accent); border-radius:99px; transition:width .35s cubic-bezier(.2,.7,.2,1)}
-
-  .card{background:var(--surface); border:1px solid var(--line); border-radius:18px; padding:26px 22px; display:flex; flex-direction:column; gap:18px}
-  h1{font-size:1.5rem; line-height:1.2; margin:0; text-wrap:balance; letter-spacing:-.01em}
-  p{margin:0; color:var(--muted)}
-  .lede{color:var(--muted)}
-  label.field{display:flex; flex-direction:column; gap:7px; font-size:.82rem; color:var(--muted); text-transform:uppercase; letter-spacing:.07em; font-weight:600}
-  input[type=text]{
-    font:inherit; font-size:1.05rem; color:var(--ink); background:var(--surface2);
-    border:1px solid var(--line); border-radius:11px; padding:13px 14px; width:100%;
-  }
-  input[type=text]::placeholder{color:#5f6b78}
-  input[type=text]:focus-visible{outline:2px solid var(--accent); outline-offset:1px; border-color:transparent}
-
-  fieldset.modes{border:0; margin:0; padding:0; display:flex; flex-direction:column; gap:10px}
-  fieldset.modes legend{font-size:.82rem; color:var(--muted); text-transform:uppercase; letter-spacing:.07em; font-weight:600; margin-bottom:7px; padding:0}
-  .mode{display:flex; gap:12px; align-items:flex-start; background:var(--surface2); border:1px solid var(--line); border-radius:12px; padding:13px 14px; cursor:pointer}
-  .mode input{margin-top:4px; accent-color:var(--accent); flex:none}
-  .mode b{display:block; font-weight:620; color:var(--ink)}
-  .mode span{display:block; font-size:.88rem; color:var(--muted)}
-  .mode:has(input:checked){border-color:rgba(255,176,32,.6); background:rgba(255,176,32,.07)}
-  .mode:has(input:focus-visible){outline:2px solid var(--accent); outline-offset:1px}
-
-  button{font:inherit; cursor:pointer; border:0; border-radius:12px}
-  .btn{background:var(--accent); color:#20160a; font-weight:680; font-size:1.02rem; padding:15px 18px; width:100%; letter-spacing:.01em}
-  .btn:active{transform:translateY(1px)}
-  .btn.ghost{background:transparent; color:var(--ink); border:1px solid var(--line); font-weight:600}
-  .btn:disabled{opacity:.4; cursor:not-allowed}
-  .btn.ok{background:var(--ok); color:#06281a}
-  button:focus-visible{outline:2px solid #fff; outline-offset:2px}
-
-  .kind{align-self:flex-start; font-family:var(--mono); font-size:.72rem; letter-spacing:.1em; text-transform:uppercase;
-    padding:4px 10px; border-radius:99px; border:1px solid var(--line); color:var(--muted)}
-  .kind.cmd{color:var(--accent); border-color:rgba(255,176,32,.4)}
-  .kind.neg{color:#8ab4ff; border-color:rgba(138,180,255,.35)}
-  .say{font-size:2rem; line-height:1.12; font-weight:720; letter-spacing:-.02em; text-wrap:balance; margin:2px 0}
-  .hint{color:var(--muted); display:flex; gap:9px; align-items:flex-start}
-  .hint svg{flex:none; margin-top:3px}
-
-  .meter{height:56px; background:var(--surface2); border-radius:12px; border:1px solid var(--line); overflow:hidden; position:relative}
-  .meter canvas{width:100%; height:100%; display:block}
-  .meter .idle{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#5f6b78; font-size:.85rem; gap:8px}
-
-  .recbtn{display:flex; align-items:center; justify-content:center; gap:11px; height:60px; border-radius:14px;
-    background:var(--surface2); border:1px solid var(--line); color:var(--ink); font-weight:650; font-size:1.05rem; width:100%}
-  .recbtn .glyph{width:20px; height:20px; border-radius:50%; background:var(--rec); transition:.18s}
-  .recbtn.live{border-color:var(--rec); color:var(--rec)}
-  .recbtn.live .glyph{border-radius:4px; transform:scale(.8); animation:pulse 1s infinite}
-  @keyframes pulse{50%{opacity:.35}}
-  @media (prefers-reduced-motion:reduce){ .recbtn.live .glyph{animation:none} .bar>i{transition:none} .eq i{animation:none; height:55%} }
-
-  .row{display:flex; gap:10px}
-  .row>*{flex:1}
-  audio{width:100%; margin-top:2px; filter:invert(.9) hue-rotate(180deg)}
-  .status{display:flex; align-items:center; gap:8px; font-size:.9rem; color:var(--ok); font-weight:600}
-  .foot{font-size:.82rem; color:#6b7784; text-align:center; text-wrap:balance}
-  .err{background:rgba(255,77,79,.1); border:1px solid rgba(255,77,79,.4); color:#ffb3b4; padding:12px 14px; border-radius:11px; font-size:.9rem}
-  .note{background:rgba(255,176,32,.09); border:1px solid rgba(255,176,32,.45); color:#ffdfa0; padding:13px 15px; border-radius:12px; font-size:.92rem; display:flex; flex-direction:column; gap:10px}
-  .note button{align-self:flex-start}
-  .eq{display:flex; gap:5px; align-items:flex-end; height:40px}
-  .eq i{flex:1; max-width:9px; background:linear-gradient(180deg,#ffd27a,var(--accent)); border-radius:4px; height:22%; animation:eq 1.05s ease-in-out infinite}
-  .eq i:nth-child(2){animation-delay:.12s} .eq i:nth-child(3){animation-delay:.24s} .eq i:nth-child(4){animation-delay:.36s}
-  .eq i:nth-child(5){animation-delay:.28s} .eq i:nth-child(6){animation-delay:.16s} .eq i:nth-child(7){animation-delay:.06s}
-  @keyframes eq{0%,100%{height:22%} 50%{height:100%}}
+  body{background:var(--bg); color:var(--label); font-family:var(--font); font-size:17px; line-height:24px;
+       -webkit-font-smoothing:antialiased; -webkit-tap-highlight-color:transparent}
+  .app{max-width:480px; margin:0 auto; min-height:100dvh; display:flex; flex-direction:column;
+       padding-top:max(var(--s2), env(safe-area-inset-top)); padding-bottom:max(var(--s2), env(safe-area-inset-bottom));
+       padding-left:max(var(--s2), env(safe-area-inset-left)); padding-right:max(var(--s2), env(safe-area-inset-right))}
+  .screen{flex:1; display:flex; flex-direction:column; gap:var(--s2)}
   .hidden{display:none !important}
-  .big{font-size:2.4rem; font-weight:740; letter-spacing:-.02em}
+  .gone{visibility:hidden; opacity:0; pointer-events:none}
+  button{font:inherit; color:inherit; cursor:pointer; border:0; background:none; padding:0}
+  button:focus-visible, input:focus-visible{outline:2px solid var(--tint); outline-offset:2px}
+  button:disabled{cursor:default}
+
+  /* type scale (line heights on the 8 grid) */
+  .lt{font-family:var(--font-d); font-size:34px; line-height:40px; font-weight:700; letter-spacing:-.02em; margin:0; text-wrap:balance}
+  .sub{color:var(--label2); margin:0}
+  .fn{font-size:13px; line-height:16px; color:var(--label2); margin:0}
+  .sh{font-size:13px; line-height:16px; color:var(--label2); text-transform:uppercase; letter-spacing:.03em; margin:0; padding:0 var(--s2)}
+
+  /* intake */
+  .hero{display:flex; flex-direction:column; gap:var(--s1); padding-top:var(--s3)}
+  .grp{display:flex; flex-direction:column; gap:var(--s1)}
+  .list{background:var(--card); border-radius:var(--r2); overflow:hidden}
+  .li{display:flex; align-items:center; gap:var(--s2); min-height:48px; padding:var(--s1) var(--s2)}
+  .li{position:relative}
+  .li+.li::before{content:""; position:absolute; top:0; left:64px; right:0; height:1px; background:var(--sep)}
+  .li .ic{width:32px; height:32px; border-radius:8px; display:flex; align-items:center; justify-content:center; flex:none; color:#fff}
+  input[type=text]{font:inherit; color:var(--label); background:transparent; border:0; width:100%; height:48px; padding:0}
+  input[type=text]::placeholder{color:var(--label3)}
+  input[type=text]:focus-visible{outline:none}
+  .list:has(input:focus-visible){box-shadow:0 0 0 2px var(--tint)}
+  .push{margin-top:auto; display:flex; flex-direction:column; gap:var(--s2); padding-top:var(--s3)}
+
+  /* buttons */
+  .btn{height:56px; border-radius:var(--r2); background:var(--tint); color:var(--on-tint); font-weight:600; width:100%;
+       display:flex; align-items:center; justify-content:center; gap:var(--s1)}
+  .btn.gray{background:var(--fill); color:var(--label)}
+  .btn.plain{background:transparent; color:var(--tint-text)}
+  .btn.danger{background:transparent; color:var(--red)}
+  .btn:disabled{opacity:.4}
+  .btn:active:not(:disabled){filter:brightness(.92)}
+  .note{background:var(--tint-soft); border-radius:var(--r2); padding:var(--s2); display:flex; flex-direction:column; gap:var(--s1); font-size:15px; line-height:24px}
+  .err{color:var(--red); font-size:15px; line-height:24px; margin:0}
+
+  /* record screen */
+  .nav{display:flex; align-items:center; justify-content:space-between; height:40px}
+  .navt{font-weight:600}
+  .navc{color:var(--label2); font-variant-numeric:tabular-nums; font-size:15px}
+  .prog{height:8px; border-radius:4px; background:var(--fill); overflow:hidden}
+  .prog>i{display:block; height:100%; width:0; background:var(--tint); border-radius:4px; transition:width .35s cubic-bezier(.2,.7,.2,1)}
+  .banner{background:var(--card); border-radius:var(--r2); padding:var(--s2); display:flex; gap:var(--s2); align-items:flex-start}
+  .banner .ic{width:32px; height:32px; border-radius:8px; background:var(--tint); color:var(--on-tint); display:flex; align-items:center; justify-content:center; flex:none}
+  .banner b{display:block; font-weight:600}
+  .banner span{display:block; font-size:15px; line-height:24px; color:var(--label2)}
+  .card{background:var(--card); border-radius:var(--r2); padding:var(--s3) var(--s2) var(--s2); display:flex; flex-direction:column; gap:var(--s2)}
+  .row1{display:flex; align-items:flex-start; justify-content:space-between; gap:var(--s2); min-height:80px}
+  .say{font-family:var(--font-d); font-size:32px; line-height:40px; font-weight:700; letter-spacing:-.02em; text-wrap:balance; min-width:0; overflow-wrap:anywhere}
+  .say.long{font-size:24px; line-height:32px}
+  .badge{flex:none; height:24px; padding:0 var(--s1); border-radius:12px; display:flex; align-items:center; font-size:13px; font-weight:600; margin-top:8px;
+         background:var(--tint-soft); color:var(--tint-text)}
+  .badge.neg{background:var(--neutral-soft); color:var(--label2)}
+  .how{display:flex; flex-direction:column; gap:var(--s1)}
+  .chip{display:flex; align-items:center; justify-content:space-between; gap:var(--s1)}
+  .cap{height:32px; padding:0 var(--s2); border-radius:16px; background:var(--tint); color:var(--on-tint); display:inline-flex; align-items:center;
+       font-size:13px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; white-space:nowrap}
+  .take{font-size:15px; color:var(--label2); font-variant-numeric:tabular-nums; white-space:nowrap}
+  .hint{font-size:15px; line-height:24px; color:var(--label2); margin:0; min-height:48px}
+  .wave{position:relative; height:88px; border-radius:var(--r2); background:var(--fill2); overflow:hidden}
+  .wave canvas{position:absolute; inset:0; width:100%; height:100%; display:block}
+  .wave .idle{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--label3); font-size:15px}
+  .play{position:absolute; left:var(--s2); top:50%; margin-top:-20px; width:40px; height:40px; border-radius:20px; background:var(--tint); color:var(--on-tint);
+        display:flex; align-items:center; justify-content:center; z-index:2}
+  .dur{position:absolute; right:var(--s2); top:50%; margin-top:-12px; font-size:13px; line-height:24px; color:var(--label2); font-variant-numeric:tabular-nums; z-index:2}
+  .slot{position:relative; height:160px; margin-top:auto; flex:none}
+  .slot>.st{position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:var(--s2); transition:opacity .15s}
+  .recbtn{width:80px; height:80px; border-radius:40px; border:4px solid var(--ring); display:flex; align-items:center; justify-content:center; background:var(--card)}
+  .recbtn .glyph{width:64px; height:64px; border-radius:32px; background:var(--red); transition:all .18s ease}
+  .recbtn.live .glyph{width:32px; height:32px; border-radius:8px}
+  .recbtn:disabled .glyph{background:var(--fill)}
+  .sl{font-size:15px; line-height:24px; color:var(--label2); text-align:center; font-variant-numeric:tabular-nums; min-height:24px}
+  .sl.live{color:var(--red); font-weight:600}
+  .pair{display:flex; gap:var(--s2); width:100%}
+  .pair>.btn{flex:1}
+
+  /* done */
+  .done{display:flex; flex-direction:column; align-items:center; text-align:center; gap:var(--s2); padding-top:var(--s3)}
+  .seal{width:80px; height:80px; border-radius:40px; display:flex; align-items:center; justify-content:center; background:var(--fill); color:#fff}
+  .seal.ok{background:var(--green)} .seal.warn{background:var(--tint); color:var(--on-tint)}
+  .mini{width:240px; height:8px; border-radius:4px; background:var(--fill); overflow:hidden}
+  .mini>i{display:block; height:100%; width:0; background:var(--green); transition:width .3s}
+  @media (prefers-reduced-motion: reduce){ *{transition:none !important} }
 </style>
 
-<div class="wrap">
-  <header>
-    <div class="brand"><span class="dot"></span> Voice Command Recorder</div>
-    <div class="count" id="count"></div>
-  </header>
-  <div class="bar"><i id="prog"></i></div>
-
-  <!-- INTAKE -->
-  <section class="card" id="s-intake">
-    <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-    <h1>Lend your voice, about 5 minutes</h1>
-    <p class="lede">Say a handful of short fitness commands. It records right in your browser and sends them back automatically. Nothing to install.</p>
-    <div class="note hidden" id="appbanner">
-      <span><b>Best in your browser.</b> You've opened this inside an app. For the smoothest run (reliable mic + auto-send), tap the <b>&#8943;</b> menu and choose <b>Open in Browser</b> (Safari&nbsp;/&nbsp;Chrome).</span>
-      <button class="btn ghost" id="copylink">Copy link to open in browser</button>
+<div class="app">
+  <!-- START -->
+  <section class="screen" id="s-intake">
+    <div class="hero">
+      <h1 class="lt">Lend your voice</h1>
+      <p class="sub">About 5 minutes. You say 36 short phrases and they are sent automatically. Nothing to install.</p>
     </div>
-    <label class="field">Your first name or initials
-      <input type="text" id="name" placeholder="e.g. Ravi" autocomplete="off" autocapitalize="off" spellcheck="false">
-    </label>
-    <p class="foot">Recorded for us before? Please use the same name as last time, and the same phone or laptop if you can.</p>
-    <p class="foot">Best in a quiet-ish room, phone or laptop held normally. Your natural accent and pace is exactly what helps.</p>
-    <button class="btn" id="begin" disabled>Allow microphone &amp; start</button>
-    <div class="err hidden" id="micerr"></div>
+    <div class="note hidden" id="appbanner">
+      <span><b>Open this in your browser.</b> You are inside an app. For a reliable microphone and automatic sending, tap the &#8943; menu and choose Open in Browser (Safari or Chrome).</span>
+      <button class="btn gray" id="copylink">Copy link</button>
+    </div>
+    <div class="grp">
+      <p class="sh" id="namelabel">Your name</p>
+      <div class="list"><div class="li"><input type="text" id="name" aria-labelledby="namelabel" placeholder="First name or initials" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="20"></div></div>
+      <p class="fn" style="padding:0 var(--s2)">Recorded for us before? Use the same name, and the same phone or laptop if you can.</p>
+    </div>
+    <div class="grp">
+      <p class="sh">Before you start</p>
+      <div class="list">
+        <div class="li"><span class="ic" style="background:#34c759"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 9h2l2-5 2 9 2-6h2l2 2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>A quiet room</div>
+        <div class="li"><span class="ic" style="background:#007aff"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="1.5" width="6" height="13" rx="1.5"/></svg></span>Hold your phone normally</div>
+        <div class="li"><span class="ic" style="background:#ff9500"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8" cy="6" r="2.5"/><path d="M3.5 14c.6-2.6 2.4-4 4.5-4s3.9 1.4 4.5 4" stroke-linecap="round"/></svg></span>Your own accent and pace</div>
+      </div>
+    </div>
+    <div class="push">
+      <p class="err hidden" id="micerr" role="alert"></p>
+      <button class="btn" id="begin" disabled>Start recording</button>
+    </div>
+  </section>
+
+  <!-- RESUME (a session saved on this device) -->
+  <section class="screen hidden" id="s-resume">
+    <div class="hero">
+      <h1 class="lt" id="rs-title">Welcome back</h1>
+      <p class="sub" id="rs-sub"></p>
+    </div>
+    <div class="list" style="padding:var(--s2); display:flex; flex-direction:column; gap:var(--s1)">
+      <div style="display:flex; justify-content:space-between"><span>Progress</span><span class="navc" id="rs-count"></span></div>
+      <div class="prog"><i id="rs-prog"></i></div>
+      <p class="fn" id="rs-next"></p>
+    </div>
+    <div class="push">
+      <p class="err hidden" id="rs-err" role="alert"></p>
+      <button class="btn" id="rs-go">Continue</button>
+      <button class="btn danger" id="rs-new">Start over</button>
+    </div>
   </section>
 
   <!-- RECORD -->
-  <section class="card hidden" id="s-record">
-    <span class="kind" id="kind">Command</span>
-    <div class="say" id="say">start workout</div>
-    <p class="hint" id="hint"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.2v3.4M8 4.8h.01" stroke-linecap="round"/></svg><span id="hinttxt"></span></p>
-
-    <div class="meter"><canvas id="wave" width="600" height="112"></canvas><div class="idle" id="idle">mic ready, tap record and speak</div></div>
-
-    <button class="recbtn" id="rec"><span class="glyph"></span><span id="reclabel">Record</span></button>
-
-    <audio id="play" class="hidden" controls></audio>
-    <div class="row hidden" id="review">
-      <button class="btn ghost" id="redo">Redo</button>
-      <button class="btn ok" id="next">Keep &amp; next →</button>
+  <section class="screen hidden" id="s-record">
+    <div class="nav"><span class="navt">Voice Recorder</span><span class="navc" id="count"></span></div>
+    <div class="prog"><i id="prog"></i></div>
+    <div class="banner hidden" id="micbanner" role="status">
+      <span class="ic"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2" stroke-linecap="round"/></svg></span>
+      <div><b id="mb-title">Microphone paused</b><span id="mb-text"></span></div>
+    </div>
+    <div class="card" id="card">
+      <div class="row1"><div class="say" id="say"></div><span class="badge" id="kind"></span></div>
+      <div class="how">
+        <div class="chip"><span class="cap" id="cap"></span><span class="take" id="take"></span></div>
+        <p class="hint" id="hint"></p>
+      </div>
+      <div class="wave">
+        <canvas id="wave" aria-hidden="true"></canvas>
+        <button class="play gone" id="playbtn" aria-label="Play this take"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path id="playicon" d="M4 2.5v11l9.5-5.5z" fill="currentColor"/></svg></button>
+        <span class="dur gone" id="dur"></span>
+      </div>
+    </div>
+    <div class="slot" id="slot">
+      <div class="st" id="ctl-rec">
+        <button class="recbtn" id="rec" aria-label="Record"><span class="glyph"></span></button>
+        <div class="sl" id="reclabel">Tap to record</div>
+      </div>
+      <div class="st gone" id="ctl-rev">
+        <div class="pair"><button class="btn gray" id="redo"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.6-3.7M3 2v3h3" stroke-linecap="round" stroke-linejoin="round"/></svg>Redo</button><button class="btn" id="next">Next</button></div>
+        <div class="sl">Listen back, then keep it with Next</div>
+      </div>
+      <div class="st gone" id="ctl-mic">
+        <button class="btn" id="micfix">Turn microphone back on</button>
+        <div class="sl" id="micfixsub">Usually reconnects by itself after a call</div>
+      </div>
     </div>
   </section>
 
+  <audio id="play" preload="auto" hidden></audio>
+
   <!-- DONE -->
-  <section class="card hidden" id="s-done">
-    <div class="status"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8.5l3.2 3.2L13 5" stroke-linecap="round" stroke-linejoin="round"/></svg> All <span id="nclips">0</span> clips recorded</div>
-    <h1>Thank you, <span id="donen" class="big" style="color:var(--accent)"></span>!</h1>
-    <p class="lede" id="sendstate">Saving your recordings…</p>
-    <div id="fallback" class="hidden" style="display:flex; flex-direction:column; gap:14px">
-      <div class="err hidden" id="webnote">You're in an in-app browser (like Lark), where saving files usually doesn't work. Tap the <b>⋯</b> menu → <b>Open in browser</b> (Safari / Chrome), reopen this link and finish again. It saves automatically there.</div>
-      <button class="btn" id="retry">Try saving again</button>
-      <button class="btn ghost" id="download">Download instead (.zip)</button>
-      <p class="foot">Or email the downloaded file to <strong>harshul.dhar@nexxbase.com</strong>.</p>
+  <section class="screen hidden" id="s-done">
+    <div class="done">
+      <div class="seal" id="seal"><svg width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="4" aria-hidden="true"><path id="sealicon" d="M11 21l6 6 12-14" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <h1 class="lt" id="donetitle">Thank you</h1>
+      <p class="sub" id="sendstate">Sending your recordings...</p>
+      <div class="mini" id="sendbar"><i id="sendprog"></i></div>
     </div>
-    <button class="btn ghost hidden" id="again">Record again from the start</button>
+    <div class="push">
+      <div class="note hidden" id="webnote">You are in an app's built-in browser, where saving files often does not work. Tap the &#8943; menu, choose Open in Browser, open this link again and tap Continue. Your recordings are kept on this device.</div>
+      <div id="fallback" class="hidden" style="display:flex; flex-direction:column; gap:var(--s2)">
+        <button class="btn" id="retry">Try again</button>
+        <button class="btn gray" id="download">Download instead (.zip)</button>
+        <p class="fn" style="text-align:center">Then email the file to <b>harshul.dhar@nexxbase.com</b>.</p>
+      </div>
+      <button class="btn plain hidden" id="again">Record another session</button>
+    </div>
   </section>
 </div>
 
-<!-- CORE: pure logic, no DOM access (unit-tested in test/test_core.mjs). -->
 <script id="core">
 "use strict";
 // v5 command set. Data is stored per PHRASE (one folder per phrase); intents are mapped in training.
@@ -351,199 +429,463 @@ function splitParts(units, metaFor, maxBytes = MAX_PART_BYTES) {
 <!-- UI wiring -->
 <script>
 "use strict";
-let name = "", mode = "", PROMPTS = [], idx = 0, clips = {}, meta = null, audioCtx, stream, source, processor, srcRate;
-let recording = false, chunks = [], autostop = null, lastWav = null, lastTwin = null, lastUrl = null, lastMeta = null;
-let ring = [], playing = false, stopping = false, stopReason = "", extS = 0, preRollN = 0, tStart = 0;
+let name = "", mode = "full", PROMPTS = [], idx = 0, clips = {}, meta = null, sessionId = "";
+let audioCtx = null, stream = null, source = null, processor = null, sink = null, srcRate = 48000;
+const sentenceCase = t => t.startsWith("(") ? t : t.charAt(0).toUpperCase() + t.slice(1);   // on screen only; file names keep the raw phrase
+let recording = false, stopping = false, chunks = [], ring = [], autostop = null, postTimer = null;
+let lastWav = null, lastTwin = null, lastUrl = null, lastMeta = null, lastEnv = null;
+let stopReason = "", extS = 0, preRollN = 0, tStart = 0, playing = false;
+let lastProcAt = 0, micState = "off", recovering = false, watchdog = null, onScreen = "";
 const $ = id => document.getElementById(id);
+const UA = navigator.userAgent || "";
+const inApp = /Lark|Feishu|MicroMessenger|WeChat|WhatsApp|Instagram|FBAN|FBAV|Line\/|Snapchat|Telegram/i.test(UA);
+// short label for the capsule + the sentence under it, per take
+const HOW = { r1: ["Say it naturally", "The way you'd talk to your watch."],
+              r2: ["Slower and clearer", "A little slower than normal, every word clear."],
+              r3: ["Quickly", "Like you're in the middle of a run."] };
+const AVOID = "start, stop, pause, resume, continue, end, workout, running, walking, training, cycling, swimming";
+const log = (...a) => { try { console.log("[rec]", ...a); } catch (_) {} };
 
-// ---------- level meter ----------
-const cv = $("wave"), cx = cv.getContext("2d"); let peaks = [];
-function drawMeter(rms) {
-  peaks.push(Math.min(1, rms * 4)); if (peaks.length > 120) peaks.shift();
-  cx.clearRect(0, 0, cv.width, cv.height);
-  const w = cv.width, h = cv.height, bw = w / 120;
-  cx.fillStyle = recording ? "#ff4d4f" : "#3a4453";
-  for (let i = 0; i < peaks.length; i++) { const bh = Math.max(2, peaks[i] * h * 0.9); cx.fillRect(i * bw, (h - bh) / 2, bw * 0.7, bh); }
+// ---------- saved session (IndexedDB): every kept take survives a reload, a closed tab or a crash ----------
+const DB = { db: null, ok: false };
+function idb(mode, fn) {
+  return new Promise((res, rej) => {
+    if (!DB.db) return rej(new Error("no db"));
+    const tx = DB.db.transaction("kv", mode), st = tx.objectStore("kv"); let out;
+    try { out = fn(st); } catch (e) { return rej(e); }
+    tx.oncomplete = () => res(out && "result" in out ? out.result : undefined);
+    tx.onerror = tx.onabort = () => rej(tx.error || new Error("idb tx failed"));
+  });
+}
+async function dbOpen() {
+  try {
+    DB.db = await new Promise((res, rej) => {
+      const r = indexedDB.open("kws-v5-recorder", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("kv");
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    });
+    DB.ok = true;
+  } catch (e) { DB.ok = false; log("storage unavailable", e); }
+}
+const dbGet = k => DB.ok ? idb("readonly", st => st.get(k)).catch(() => undefined) : Promise.resolve(undefined);
+const dbPutMany = obj => DB.ok ? idb("readwrite", st => { for (const k in obj) st.put(obj[k], k); }).catch(e => log("save failed", e)) : Promise.resolve();
+const dbClear = () => DB.ok ? idb("readwrite", st => st.clear()).catch(() => {}) : Promise.resolve();
+async function dbAllClips() {
+  if (!DB.ok) return {};
+  const keys = await idb("readonly", st => st.getAllKeys()).catch(() => []);
+  const out = {};
+  for (const k of keys) if (String(k).startsWith("clip:")) { const v = await dbGet(k); if (v) out[String(k).slice(5)] = new Uint8Array(v); }
+  return out;
+}
+function sessionRecord(extra) {
+  return { v: 1, name, mode, sessionId, idx, nPrompts: PROMPTS.length, meta, savedAt: new Date().toISOString(), ...extra };
 }
 
-// ---------- mic (same constraints as the original: echoCancellation ON is what normalizes mobile mic level) ----------
-async function initMic() {
-  stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: false, autoGainControl: false } });
-  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+// ---------- waveform ----------
+const cv = $("wave"), cx = cv.getContext("2d"); let peaks = [];
+function sizeCanvas() { const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1; cv.width = Math.max(1, Math.round(r.width * d)); cv.height = Math.max(1, Math.round(r.height * d)); }
+function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function drawBars(vals, color, from = 0, playedTo = -1, played = color) {
+  const w = cv.width, h = cv.height, d = window.devicePixelRatio || 1, bw = 4 * d, gap = 3 * d;
+  cx.clearRect(0, 0, w, h);
+  const n = Math.floor((w - from) / (bw + gap));
+  const start = Math.max(0, vals.length - n);
+  for (let i = start, k = 0; i < vals.length; i++, k++) {
+    const bh = Math.max(4 * d, Math.min(1, vals[i]) * h * 0.8);
+    cx.fillStyle = (playedTo >= 0 && i <= playedTo) ? played : color;
+    const x = from + k * (bw + gap), y = (h - bh) / 2, r = bw / 2;
+    cx.beginPath(); cx.moveTo(x + r, y); cx.arcTo(x + bw, y, x + bw, y + bh, r); cx.arcTo(x + bw, y + bh, x, y + bh, r);
+    cx.arcTo(x, y + bh, x, y, r); cx.arcTo(x, y, x + bw, y, r); cx.fill();
+  }
+}
+function drawLive(rms) {
+  peaks.push(Math.min(1, rms * 5)); if (peaks.length > 200) peaks.shift();
+  if (!$("ctl-rev").classList.contains("gone")) return;            // review shows the take, not the live mic
+  drawBars(peaks, recording ? cssVar("--red") : cssVar("--ring"));
+}
+function envelope(f32, nBars) {
+  const out = [], step = Math.max(1, Math.floor(f32.length / nBars)); let mx = 1e-6;
+  for (let i = 0; i < f32.length; i += step) { let s = 0; for (let j = i; j < Math.min(f32.length, i + step); j++) s += f32[j] * f32[j]; const v = Math.sqrt(s / step); out.push(v); if (v > mx) mx = v; }
+  return out.map(v => v / mx);
+}
+function drawTake(progress = -1) {
+  if (!lastEnv) return;
+  const d = window.devicePixelRatio || 1, from = 72 * d;
+  const n = Math.floor((cv.width - from - 56 * d) / (7 * d)), env = lastEnv.length > n ? lastEnv.slice(0, n) : lastEnv;
+  const played = progress >= 0 ? Math.floor(progress * env.length) : -1;
+  drawBars(env, cssVar("--ring"), from, played, cssVar("--tint"));
+}
+
+// ---------- microphone: open, watch, recover ----------
+async function openMic(fresh) {
+  closeMic();
+  const s = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: false, autoGainControl: false } });
+  stream = s;
+  if (fresh || !audioCtx || audioCtx.state === "closed") {
+    if (audioCtx && audioCtx.state !== "closed") { try { await audioCtx.close(); } catch (_) {} }
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    audioCtx.onstatechange = () => { log("audio context", audioCtx.state); if (audioCtx.state !== "running" && micState === "ok") micLost("context-" + audioCtx.state); };
+  }
+  if (audioCtx.state !== "running") { try { await audioCtx.resume(); } catch (_) {} }
   srcRate = audioCtx.sampleRate;
   source = audioCtx.createMediaStreamSource(stream);
   processor = audioCtx.createScriptProcessor(2048, 1, 1);
-  const mute = audioCtx.createGain(); mute.gain.value = 0;
-  processor.onaudioprocess = e => {
-    const d = e.inputBuffer.getChannelData(0);
-    let s = 0; for (let i = 0; i < d.length; i++) s += d[i] * d[i];
-    drawMeter(Math.sqrt(s / d.length));
-    const c = new Float32Array(d);
-    if (recording) chunks.push(c);
-    else if (!playing) ringPush(ring, c, Math.round(PRE_ROLL_S * srcRate));   // pre-roll, never during playback
-    else ring = [];
-  };
-  source.connect(processor); processor.connect(mute); mute.connect(audioCtx.destination);
+  sink = audioCtx.createGain(); sink.gain.value = 0;
+  processor.onaudioprocess = onAudio;
+  source.connect(processor); processor.connect(sink); sink.connect(audioCtx.destination);
+  const tr = stream.getAudioTracks()[0];
+  if (tr) { tr.onended = () => micLost("track-ended"); tr.onmute = () => micLost("track-muted"); tr.onunmute = () => { if (micState !== "ok") recover("unmute"); }; }
+  ring = []; lastProcAt = 0;
 }
+function closeMic() {
+  try { processor && (processor.onaudioprocess = null, processor.disconnect()); } catch (_) {}
+  try { source && source.disconnect(); } catch (_) {}
+  try { sink && sink.disconnect(); } catch (_) {}
+  if (stream) stream.getTracks().forEach(t => { t.onended = t.onmute = t.onunmute = null; try { t.stop(); } catch (_) {} });
+  stream = source = processor = sink = null;
+}
+function onAudio(e) {
+  lastProcAt = performance.now();
+  const d = e.inputBuffer.getChannelData(0);
+  let s = 0; for (let i = 0; i < d.length; i++) s += d[i] * d[i];
+  drawLive(Math.sqrt(s / d.length));
+  const c = new Float32Array(d);
+  if (recording) chunks.push(c);
+  else if (!playing) ringPush(ring, c, Math.round(PRE_ROLL_S * srcRate));
+  else ring = [];
+  if (recording && !stopping) $("reclabel").textContent = clock((performance.now() - tStart) / 1000) + "  ·  stops by itself";
+}
+function clock(s) { return "0:" + (s < 10 ? "0" : "") + s.toFixed(1); }
+function micHealthy() {
+  if (!stream || !audioCtx) return false;
+  const tr = stream.getAudioTracks()[0];
+  return !!tr && tr.readyState === "live" && !tr.muted && audioCtx.state === "running" && performance.now() - lastProcAt < 1200;
+}
+async function waitAudio(ms) {                     // true once audio callbacks are flowing again
+  const t0 = performance.now(), base = lastProcAt;
+  while (performance.now() - t0 < ms) { if (lastProcAt > base && micHealthy()) return true; await new Promise(r => setTimeout(r, 100)); }
+  return micHealthy();
+}
+function setControls(which) {                       // one fixed slot; states swap in place, nothing below moves
+  ["ctl-rec", "ctl-rev", "ctl-mic"].forEach(id => $(id).classList.toggle("gone", id !== which));
+  const rev = which === "ctl-rev";
+  $("playbtn").classList.toggle("gone", !rev); $("dur").classList.toggle("gone", !rev);
+}
+function banner(title, text) {
+  if (!title) { $("micbanner").classList.add("hidden"); return; }
+  $("mb-title").textContent = title; $("mb-text").textContent = text; $("micbanner").classList.remove("hidden");
+}
+function micLost(reason) {
+  if (onScreen !== "s-record" || micState === "lost") return;
+  log("microphone lost:", reason);
+  micState = "lost";
+  if (meta) (meta.micEvents = meta.micEvents || []).push({ at: new Date().toISOString(), event: "lost", reason, idx, recording: recording || stopping });
+  const wasRecording = recording || stopping;
+  if (wasRecording) abortTake();
+  if (!$("ctl-rev").classList.contains("gone")) {    // a finished take waits for Next: keep it, just block recording
+    banner("Microphone paused", "A call or another app took the microphone. Your kept takes are safe. Tap Next, then reconnect.");
+  } else {
+    banner(wasRecording ? "Recording interrupted" : "Microphone paused",
+           (wasRecording ? "That take was not kept. " : "") + "A call or another app took the microphone. Your kept takes are safe.");
+    setControls("ctl-mic"); $("micfix").disabled = false; $("micfixsub").textContent = "Reconnecting...";
+  }
+  if (document.visibilityState === "visible") setTimeout(() => recover("auto"), 400);
+}
+async function recover(trigger, userGesture) {
+  if (recovering || onScreen !== "s-record") return;
+  recovering = true; $("micfix").disabled = true; $("micfixsub").textContent = "Reconnecting...";
+  log("recover:", trigger);
+  let ok = false, err = null;
+  try {
+    const tr = stream && stream.getAudioTracks()[0];
+    if (tr && tr.readyState === "live" && !tr.muted && audioCtx && audioCtx.state !== "closed") {
+      if (audioCtx.state !== "running") { try { await audioCtx.resume(); } catch (_) {} }
+      ok = await waitAudio(1500);
+    }
+    if (!ok) { await openMic(!!userGesture); ok = await waitAudio(2000); }
+    if (!ok && userGesture) { await openMic(true); ok = await waitAudio(2000); }
+  } catch (e) { err = e; log("recover failed", e); }
+  recovering = false; $("micfix").disabled = false;
+  if (ok) {
+    micState = "ok"; banner(null); peaks = [];
+    if (meta) (meta.micEvents = meta.micEvents || []).push({ at: new Date().toISOString(), event: "recovered", trigger, idx, srcRate });
+    if ($("ctl-rev").classList.contains("gone")) { setControls("ctl-rec"); $("reclabel").textContent = "Tap to record"; }
+    log("microphone back");
+    return true;
+  }
+  micState = "lost";
+  if (!$("ctl-rev").classList.contains("gone")) return false;
+  setControls("ctl-mic");
+  if (err && (err.name === "NotAllowedError" || err.name === "SecurityError")) {
+    banner("Microphone blocked", "Allow the microphone for this page in the browser's settings, then tap the button.");
+    $("micfixsub").textContent = "Your kept takes are safe on this device";
+  } else if (err && err.name === "NotFoundError") {
+    banner("No microphone found", "Connect a microphone or end the call, then tap the button.");
+    $("micfixsub").textContent = "Your kept takes are safe on this device";
+  } else {
+    $("micfixsub").textContent = "Tap to reconnect";
+  }
+  return false;
+}
+function startWatchdog() {
+  clearInterval(watchdog);
+  watchdog = setInterval(() => {
+    if (onScreen !== "s-record" || recovering || document.visibilityState !== "visible") return;
+    if (micState === "ok" && !micHealthy()) micLost("watchdog");
+  }, 500);
+}
+document.addEventListener("visibilitychange", () => {
+  if (onScreen !== "s-record") return;
+  if (document.visibilityState === "hidden") { if (recording || stopping) micLost("page-hidden"); if (!$("play").paused) $("play").pause(); }
+  else setTimeout(() => {                         // give the browser a moment to restart audio before judging
+    if (onScreen !== "s-record" || recovering) return;
+    if (micState === "ok") { if (!micHealthy()) micLost("returned"); } else recover("visible");
+  }, 800);
+});
+window.addEventListener("pageshow", e => { if (e.persisted && onScreen === "s-record" && !micHealthy()) { if (micState === "ok") micLost("pageshow"); else recover("pageshow"); } });
+window.addEventListener("focus", () => { if (onScreen === "s-record" && micState !== "ok" && !recovering) recover("focus"); });
+if (navigator.mediaDevices && "ondevicechange" in navigator.mediaDevices)
+  navigator.mediaDevices.addEventListener("devicechange", () => { if (onScreen === "s-record" && !micHealthy() && micState === "ok") micLost("devicechange"); });
 
-// ---------- flow ----------
-function show(id) { ["s-intake", "s-record", "s-done"].forEach(s => $(s).classList.toggle("hidden", s !== id)); }
+// ---------- screens ----------
+function show(id) { onScreen = id; ["s-intake", "s-resume", "s-record", "s-done"].forEach(s => $(s).classList.toggle("hidden", s !== id)); }
 function renderProgress() {
   const N = PROMPTS.length;
-  $("count").textContent = N ? (idx < N ? `${idx + 1} / ${N}` : `${N} / ${N}`) : "";
+  $("count").textContent = N ? `${Math.min(idx + 1, N)} of ${N}` : "";
   $("prog").style.width = N ? (100 * idx / N) + "%" : "0%";
+}
+function takeInfo(p) {
+  if (p.kind !== "cmd") return p.tag === "neg_free" ? "Once, about 4 s" : "Once";
+  const all = PROMPTS.filter(q => q.label === p.label), k = all.findIndex(q => q.tag === p.tag) + 1;
+  return `Take ${k} of ${all.length}`;
 }
 function renderPrompt() {
   const p = PROMPTS[idx]; renderProgress();
+  const shown = sentenceCase(p.say);
+  $("say").textContent = shown; $("say").classList.toggle("long", p.say.length > 22);
   $("kind").textContent = p.kind === "cmd" ? "Command" : "Not a command";
-  $("kind").className = "kind " + (p.kind === "cmd" ? "cmd" : "neg");
-  $("say").textContent = p.say;
-  $("hinttxt").textContent = p.hint;
-  $("play").classList.add("hidden"); $("review").classList.add("hidden");
-  $("rec").classList.remove("hidden"); $("idle").style.display = "flex"; $("idle").textContent = "mic ready, tap record and speak";
-  peaks = []; drawMeter(0);
+  $("kind").className = "badge" + (p.kind === "cmd" ? "" : " neg");
+  if (p.kind === "cmd") { const h = HOW[p.tag] || HOW.r1; $("cap").textContent = h[0]; $("hint").textContent = h[1]; }
+  else if (p.tag === "neg_free") { $("cap").textContent = "Any sentence"; $("hint").textContent = "Anything about your day. Please avoid: " + AVOID + "."; }
+  else { $("cap").textContent = "Say it naturally"; $("hint").textContent = "Not one of our commands. Just say it the way you would."; }
+  $("take").textContent = takeInfo(p);
+  const pl = $("play"); if (!pl.paused) pl.pause(); pl.removeAttribute("src");
+  lastEnv = null; peaks = []; sizeCanvas(); drawBars([], cssVar("--ring"));
+  if (micState === "ok") { setControls("ctl-rec"); $("reclabel").textContent = "Tap to record"; $("rec").classList.remove("live"); $("rec").setAttribute("aria-label", "Record"); }
+  else setControls("ctl-mic");
 }
 function startRec() {
+  if (micState !== "ok" || !micHealthy()) { micLost("start-check"); return; }
   const p = PROMPTS[idx];
-  const pl = $("play"); if (!pl.paused) { pl.pause(); ring = []; }      // never let the last take's playback leak in
+  const pl = $("play"); if (!pl.paused) { pl.pause(); ring = []; }
   chunks = ring.slice(); preRollN = 0; for (const c of chunks) preRollN += c.length; ring = [];
-  recording = true; stopping = false; stopReason = ""; extS = 0; tStart = performance.now();
-  if (audioCtx.state === "suspended") audioCtx.resume();
-  $("rec").classList.add("live"); $("reclabel").textContent = "Stop";
-  $("idle").style.display = "none";
+  recording = true; stopping = false; stopReason = ""; extS = 0; tStart = performance.now(); peaks = [];
+  $("rec").classList.add("live"); $("rec").setAttribute("aria-label", "Stop");
+  $("reclabel").textContent = clock(0) + "  ·  stops by itself"; $("reclabel").classList.add("live");
   autostop = setTimeout(() => requestStop("auto"), Math.round(p.dur * 1000));
+}
+function abortTake() {
+  recording = false; stopping = false; clearTimeout(autostop); clearTimeout(postTimer); chunks = [];
+  $("rec").classList.remove("live"); $("rec").disabled = false; $("reclabel").classList.remove("live");
 }
 function requestStop(reason) {
   if (!recording || stopping) return;
   if (reason === "tap" && performance.now() - tStart < 250) {            // accidental double tap: discard
-    recording = false; clearTimeout(autostop); chunks = [];
-    $("rec").classList.remove("live"); $("reclabel").textContent = "Record";
-    $("idle").style.display = "flex"; $("idle").textContent = "that was very short, tap record and speak"; return;
+    abortTake(); $("reclabel").textContent = "That was very short. Tap and speak"; return;
   }
   if (reason === "auto" && extS < EXT_MAX_S - 1e-9 && tailActive(chunks, srcRate)) {   // still talking: wait
     extS += EXT_STEP_S; autostop = setTimeout(() => requestStop("auto"), Math.round(EXT_STEP_S * 1000)); return;
   }
   stopping = true; stopReason = reason; clearTimeout(autostop);
-  $("reclabel").textContent = "Finishing"; $("rec").disabled = true;
-  setTimeout(stopRec, Math.round(POST_ROLL_S * 1000));                  // keep the tail of the last word
+  $("rec").disabled = true; $("reclabel").textContent = "Finishing...";
+  postTimer = setTimeout(stopRec, Math.round(POST_ROLL_S * 1000));       // keep the tail of the last word
 }
 function stopRec() {
   if (!recording) return; recording = false; stopping = false; clearTimeout(autostop);
-  $("rec").disabled = false; $("rec").classList.remove("live"); $("reclabel").textContent = "Record";
+  $("rec").disabled = false; $("rec").classList.remove("live"); $("reclabel").classList.remove("live");
   let len = 0; for (const c of chunks) len += c.length;
+  if (len < srcRate * 0.2) { $("reclabel").textContent = "No sound came through. Tap to record"; return; }
   const merged = new Float32Array(len); let o = 0; for (const c of chunks) { merged.set(c, o); o += c.length; }
-  const endActive = tailActive(chunks, srcRate, 0.1);                   // still talking even after the post-roll?
+  const endActive = tailActive(chunks, srcRate, 0.1);
   const gain = peakNormalize(merged);
   const legacy = resampleLegacy(merged, srcRate), aa = resampleAA(merged, srcRate);
-  lastWav = encodeWav(aa); lastTwin = encodeWav(legacy);                  // primary (anti-aliased) + legacy twin
+  lastWav = encodeWav(aa); lastTwin = encodeWav(legacy);
   const p = PROMPTS[idx];
   lastMeta = { file: clipKey(p, name), twin: twinKey(clipKey(p, name)), label: p.label, phrase: p.say, tag: p.tag, kind: p.kind,
                dur_s: Math.round(1000 * aa.length / 16000) / 1000, peak_gain: Math.round(gain * 1000) / 1000,
-               legacy_vs_aa_diff_db: diffDb(legacy, aa),
+               legacy_vs_aa_diff_db: diffDb(legacy, aa), src_rate: srcRate,
                pre_roll_s: Math.round(1000 * preRollN / srcRate) / 1000, post_roll_s: POST_ROLL_S,
-               stop: stopReason, auto_ext_s: extS, end_active: endActive };
+               stop: stopReason, auto_ext_s: extS, end_active: endActive, recorded_at: new Date().toISOString() };
   if (lastUrl) URL.revokeObjectURL(lastUrl);
   lastUrl = URL.createObjectURL(new Blob([lastWav], { type: "audio/wav" }));
-  const a = $("play"); a.src = lastUrl; a.classList.remove("hidden");
-  $("rec").classList.add("hidden"); $("review").classList.remove("hidden");
+  $("play").src = lastUrl; setPlayIcon(false);
+  lastEnv = envelope(aa, 64); $("dur").textContent = (aa.length / 16000).toFixed(1) + " s";
+  setControls("ctl-rev"); drawTake();
 }
-function keepNext() {
-  const p = PROMPTS[idx];
-  clips[clipKey(p, name)] = lastWav; clips[twinKey(clipKey(p, name))] = lastTwin;
+async function keepNext() {
+  const p = PROMPTS[idx], k = clipKey(p, name), t = twinKey(k);
+  clips[k] = lastWav; clips[t] = lastTwin;
   meta.clips = meta.clips.filter(c => c.file !== lastMeta.file); meta.clips.push(lastMeta);
   idx++;
-  if (idx >= PROMPTS.length) { finish(); } else { renderPrompt(); }
+  $("next").disabled = true;
+  await dbPutMany({ ["clip:" + k]: lastWav, ["clip:" + t]: lastTwin, session: sessionRecord() });
+  $("next").disabled = false;
+  lastWav = lastTwin = null;
+  if (idx >= PROMPTS.length) { finish(); return; }
+  renderPrompt();
+  if (micState !== "ok") recover("after-next");
 }
-const UA = navigator.userAgent || "";
-const inApp = /Lark|Feishu|MicroMessenger|WeChat|WhatsApp|Instagram|FBAN|FBAV|Line\/|Snapchat|Telegram/i.test(UA);
-let finalZip = null, finalParts = null, partsDone = [], sessionId = "";
-function buildZip() {                             // one zip with everything: only for the local download fallback
+function setPlayIcon(on) { $("playicon").setAttribute("d", on ? "M4 2.5h3v11H4zM9 2.5h3v11H9z" : "M4 2.5v11l9.5-5.5z"); $("playbtn").setAttribute("aria-label", on ? "Pause" : "Play this take"); }
+
+// ---------- sending ----------
+let finalParts = null, partsDone = [], finalZip = null;
+function buildZip() {
   const files = Object.keys(clips).map(nm => ({ name: nm, data: clips[nm] }));
   meta.finishedAt = meta.finishedAt || new Date().toISOString();
   files.push({ name: "meta.json", data: new TextEncoder().encode(JSON.stringify(meta, null, 1)) });
   return makeZip(files);
 }
 function buildParts() {
-  const units = Object.keys(clips).filter(nm => !nm.endsWith("__legacy.wav"))       // a take + its twin stay together
+  const units = Object.keys(clips).filter(nm => !nm.endsWith("__legacy.wav")).sort()
     .map(nm => [{ name: nm, data: clips[nm] }].concat(clips[twinKey(nm)] ? [{ name: twinKey(nm), data: clips[twinKey(nm)] }] : []));
-  meta.finishedAt = new Date().toISOString();
+  meta.finishedAt = meta.finishedAt || new Date().toISOString();
   const enc = new TextEncoder();
   const metaFor = (arr, i = 99, n = 99) => enc.encode(JSON.stringify({ ...meta, part: i, parts: n, partClips: arr.map(f => f.name) }, null, 1));
   const groups = splitParts(units, arr => metaFor(arr));
   return groups.map((g, k) => makeZip(g.concat([{ name: "meta.json", data: metaFor(g, k + 1, groups.length) }])));
 }
+function doneState(kind, title, text) {
+  $("seal").className = "seal" + (kind === "ok" ? " ok" : kind === "warn" ? " warn" : "");
+  $("sealicon").setAttribute("d", kind === "warn" ? "M20 11v11M20 28v1" : "M11 21l6 6 12-14");
+  $("donetitle").textContent = title; $("sendstate").textContent = text;
+}
 async function trySend() {
-  $("sendstate").textContent = "Saving your recordings…"; $("sendstate").style.color = "var(--muted)";
-  $("fallback").classList.add("hidden");
+  doneState("", "Thank you, " + name, "Sending your recordings...");
+  $("fallback").classList.add("hidden"); $("webnote").classList.add("hidden"); $("again").classList.add("hidden");
+  $("sendbar").classList.remove("hidden");
+  const N = finalParts.length, upd = () => { $("sendprog").style.width = (100 * partsDone.filter(Boolean).length / N) + "%"; };
+  upd();
   try {
-    for (let k = 0; k < finalParts.length; k++) {
-      if (partsDone[k]) continue;                 // a retry resumes from the first part that did not land
-      if (finalParts.length > 1) $("sendstate").textContent = `Saving your recordings (part ${k + 1} of ${finalParts.length})…`;
+    for (let k = 0; k < N; k++) {
+      if (partsDone[k]) continue;
+      if (N > 1) $("sendstate").textContent = `Sending part ${k + 1} of ${N}...`;
       const q = "/api/upload?name=" + encodeURIComponent(name) + "&mode=" + encodeURIComponent(mode) +
-                "&session=" + sessionId + "&part=" + (k + 1) + "&parts=" + finalParts.length;
+                "&session=" + sessionId + "&part=" + (k + 1) + "&parts=" + N;
       const r = await fetch(q, { method: "POST", headers: { "Content-Type": "application/zip" }, body: finalParts[k] });
       let j = {}; try { j = await r.json(); } catch (_) {}
       if (!r.ok || !j.confirmed) throw new Error((j.error || ("HTTP " + r.status)) + (j.hint ? " (" + j.hint + ")" : ""));
-      partsDone[k] = true;
+      partsDone[k] = true; upd();
+      await dbPutMany({ session: sessionRecord({ partsDone: partsDone.slice(), nParts: N }) });
     }
-    $("sendstate").innerHTML = "&#10003; All done. Your recordings are saved and you can close this page. Thank you!";
-    $("sendstate").style.color = "var(--ok)";
-    $("again").classList.remove("hidden");
+    doneState("ok", "Thank you, " + name, "All " + Object.keys(clips).filter(k => !k.endsWith("__legacy.wav")).length + " takes are sent. You can close this page.");
+    $("sendbar").classList.add("hidden"); $("again").classList.remove("hidden");
+    await dbClear();
   } catch (e) {
-    console.error("auto-save failed:", e);
-    $("sendstate").innerHTML = "We couldn't save it automatically. Please use an option below.";
-    $("sendstate").style.color = "var(--accent)";
-    $("fallback").classList.remove("hidden");
-    $("webnote").classList.toggle("hidden", !inApp);
-    $("again").classList.remove("hidden");
+    log("send failed:", e);
+    doneState("warn", "Not sent yet", "Your recordings are saved on this device. Check the connection and tap Try again.");
+    $("sendbar").classList.add("hidden");
+    $("fallback").classList.remove("hidden"); $("webnote").classList.toggle("hidden", !inApp);
   }
 }
-async function finish() {
-  renderProgress(); $("donen").textContent = name; $("nclips").textContent = Object.keys(clips).filter(k => !k.endsWith("__legacy.wav")).length; show("s-done");
-  finalParts = buildParts(); partsDone = finalParts.map(() => false); finalZip = null;
+async function finish(saved) {
+  renderProgress(); show("s-done");
+  finalParts = buildParts();
+  partsDone = (saved && saved.partsDone && saved.nParts === finalParts.length) ? saved.partsDone.slice() : finalParts.map(() => false);
+  finalZip = null;
+  await dbPutMany({ session: sessionRecord({ partsDone: partsDone.slice(), nParts: finalParts.length }) });
   await trySend();
 }
-function startSession() {
+
+// ---------- session start / resume ----------
+function trackInfo() {
+  try {
+    const tr = stream.getAudioTracks()[0], st = tr.getSettings();
+    return { label: String(tr.label || "").slice(0, 60), sampleRate: st.sampleRate, channelCount: st.channelCount,
+             echoCancellation: st.echoCancellation, autoGainControl: st.autoGainControl, noiseSuppression: st.noiseSuppression, latency: st.latency };
+  } catch (_) { return null; }
+}
+async function startSession() {
+  await dbClear();
   idx = 0; clips = {};
   PROMPTS = buildPrompts(mode, name);
-  let track = null;
-  try {                                                // what the browser actually applied (constraints are best-effort)
-    const tr = stream.getAudioTracks()[0], st = tr.getSettings();
-    track = { label: String(tr.label || "").slice(0, 60), sampleRate: st.sampleRate, channelCount: st.channelCount,
-              echoCancellation: st.echoCancellation, autoGainControl: st.autoGainControl,
-              noiseSuppression: st.noiseSuppression, latency: st.latency };
-  } catch (_) {}
   sessionId = Math.random().toString(36).slice(2, 8).padEnd(6, "0");
   finalParts = null; partsDone = []; finalZip = null;
-  meta = { schema: "v5-collector-2", name, mode, session: sessionId, chain: CHAIN, srcRate, userAgent: UA, track,
+  meta = { schema: "v5-collector-3", name, mode, session: sessionId, chain: CHAIN, srcRate, userAgent: UA, track: trackInfo(),
            capture: { pre_roll_s: PRE_ROLL_S, post_roll_s: POST_ROLL_S, ext_step_s: EXT_STEP_S, ext_max_s: EXT_MAX_S },
-           startedAt: new Date().toISOString(), finishedAt: null, nPrompts: PROMPTS.length, clips: [] };
-  show("s-record"); renderPrompt();
+           startedAt: new Date().toISOString(), finishedAt: null, nPrompts: PROMPTS.length, resumes: [], micEvents: [], clips: [] };
+  await dbPutMany({ session: sessionRecord() });
+  enterRecord();
+}
+function enterRecord() {
+  micState = "ok"; show("s-record"); banner(null); renderPrompt(); startWatchdog();
+}
+async function micStart(btn, errEl, label) {
+  btn.disabled = true; btn.textContent = "Starting microphone...";
+  try { await openMic(true); if (!await waitAudio(3000)) throw Object.assign(new Error("no audio"), { name: "NoAudio" }); return true; }
+  catch (err) {
+    errEl.classList.remove("hidden");
+    errEl.textContent = err.name === "NotAllowedError" || err.name === "SecurityError"
+      ? "The microphone is blocked. Allow it for this page in the browser's settings, then try again."
+      : err.name === "NotFoundError" ? "No microphone was found. Connect one and try again."
+      : "The microphone did not start. Close other apps or calls using it, then try again.";
+    btn.disabled = false; btn.textContent = label; return false;
+  }
+}
+let saved = null;
+async function boot() {
+  if (inApp) $("appbanner").classList.remove("hidden");
+  await dbOpen();
+  saved = await dbGet("session");
+  const done = saved && saved.idx >= saved.nPrompts;
+  if (saved && saved.name && (saved.idx > 0 || done)) {
+    $("rs-title").textContent = "Welcome back, " + saved.name;
+    $("rs-sub").textContent = done ? "All takes are recorded but not sent yet. They are saved on this device."
+                                   : `You kept ${saved.idx} of ${saved.nPrompts} takes. They are saved on this device.`;
+    $("rs-count").textContent = `${saved.idx} of ${saved.nPrompts}`;
+    $("rs-prog").style.width = (100 * saved.idx / saved.nPrompts) + "%";
+    const P = buildPrompts(saved.mode || "full", saved.name);
+    $("rs-next").textContent = done ? "Next: send your recordings" : "Next: " + sentenceCase(P[saved.idx].say);
+    $("rs-go").textContent = done ? "Send recordings" : "Continue";
+    show("s-resume");
+  } else show("s-intake");
+}
+async function resumeSession() {
+  name = saved.name; mode = saved.mode || "full"; sessionId = saved.sessionId; meta = saved.meta;
+  PROMPTS = buildPrompts(mode, name); idx = saved.idx;
+  clips = await dbAllClips();
+  // every prompt before idx must have both files; if any went missing, continue from the first gap
+  const gap = PROMPTS.findIndex((p, i) => i < idx && !(clips[clipKey(p, name)] && clips[twinKey(clipKey(p, name))]));
+  if (gap >= 0) { log("saved take missing at", gap); idx = gap; }
+  const keep = new Set(PROMPTS.slice(0, idx).map(p => clipKey(p, name)));
+  meta.clips = meta.clips.filter(c => keep.has(c.file));
+  for (const k of Object.keys(clips)) if (!keep.has(k) && !keep.has(k.replace(/__legacy\.wav$/, ".wav"))) delete clips[k];
+  if (idx >= PROMPTS.length) { finish(saved); return; }
+  meta.resumes = meta.resumes || []; meta.resumes.push({ at: new Date().toISOString(), idx, srcRate, track: trackInfo() });
+  await dbPutMany({ session: sessionRecord() });
+  enterRecord();
 }
 
 // ---------- events ----------
-function readyToBegin() {
-  const v = $("name").value.trim().replace(/[^A-Za-z0-9]/g, "");
-  $("begin").disabled = !v;
-}
-$("name").addEventListener("input", readyToBegin);
+function cleanName() { return $("name").value.trim().replace(/[^A-Za-z0-9]/g, "").slice(0, 20); }
+$("name").addEventListener("input", () => { $("begin").disabled = !cleanName(); });
+$("name").addEventListener("keydown", e => { if (e.key === "Enter" && !$("begin").disabled) $("begin").click(); });
 $("begin").onclick = async () => {
-  const v = $("name").value.trim().replace(/[^A-Za-z0-9]/g, "").slice(0, 20);
-  if (!v) { $("name").focus(); return; }
+  const v = cleanName(); if (!v) { $("name").focus(); return; }
   name = v.toLowerCase(); mode = "full";
-  $("begin").disabled = true; $("begin").textContent = "Starting microphone…";
-  try { await initMic(); }
-  catch (err) {
-    $("micerr").classList.remove("hidden");
-    $("micerr").textContent = "Couldn't access the microphone. Allow mic access for this page (check the address-bar icon or Settings), then reload. Error: " + (err && err.name || err);
-    $("begin").disabled = false; $("begin").textContent = "Allow microphone & start"; return;
-  }
-  startSession();
+  if (await micStart($("begin"), $("micerr"), "Start recording")) startSession();
 };
+$("rs-go").onclick = async () => {
+  if (saved.idx >= saved.nPrompts) { await resumeSession(); return; }
+  if (await micStart($("rs-go"), $("rs-err"), "Continue")) resumeSession();
+};
+$("rs-new").onclick = async () => { await dbClear(); saved = null; $("name").value = ""; $("begin").disabled = true; show("s-intake"); };
 $("rec").onclick = () => recording ? requestStop("tap") : startRec();
-$("play").addEventListener("play", () => { playing = true; ring = []; });
-["pause", "ended"].forEach(ev => $("play").addEventListener(ev, () => { playing = false; ring = []; }));
-$("redo").onclick = () => renderPrompt();
+$("micfix").onclick = () => recover("button", true);
+$("playbtn").onclick = () => { const a = $("play"); if (a.paused) { a.currentTime = 0; a.play().catch(() => {}); } else a.pause(); };
+const pl = $("play");
+pl.addEventListener("play", () => { playing = true; ring = []; setPlayIcon(true); const tick = () => { if (!playing) return; drawTake(pl.duration ? pl.currentTime / pl.duration : 0); requestAnimationFrame(tick); }; tick(); });
+["pause", "ended"].forEach(ev => pl.addEventListener(ev, () => { playing = false; ring = []; setPlayIcon(false); drawTake(); }));
+$("redo").onclick = () => { renderPrompt(); if (micState !== "ok") recover("redo"); };
 $("next").onclick = () => keepNext();
 $("retry").onclick = () => trySend();
 $("download").onclick = () => {
@@ -554,12 +896,11 @@ $("download").onclick = () => {
   if (inApp) { setTimeout(() => { try { window.open(url, "_blank"); } catch (_) {} }, 250); }
   setTimeout(() => URL.revokeObjectURL(url), 8000);
 };
-$("again").onclick = () => startSession();
-$("name").addEventListener("keydown", e => { if (e.key === "Enter" && !$("begin").disabled) $("begin").click(); });
-if (inApp) $("appbanner").classList.remove("hidden");
+$("again").onclick = async () => { await dbClear(); closeMic(); saved = null; $("name").value = ""; $("begin").disabled = true; $("begin").textContent = "Start recording"; show("s-intake"); };
 $("copylink").onclick = async () => {
-  try { await navigator.clipboard.writeText(location.href); $("copylink").textContent = "✓ Copied. Paste it in Safari / Chrome"; }
+  try { await navigator.clipboard.writeText(location.href); $("copylink").textContent = "Copied. Paste it in Safari or Chrome"; }
   catch (_) { window.prompt("Copy this link, then open it in your browser:", location.href); }
 };
-renderProgress();
+window.addEventListener("resize", () => { if (onScreen === "s-record") { sizeCanvas(); if (lastEnv && !$("ctl-rev").classList.contains("gone")) drawTake(); else drawBars(peaks, cssVar("--ring")); } });
+boot();
 </script>
