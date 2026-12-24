@@ -100,7 +100,7 @@
   <!-- INTAKE -->
   <section class="card" id="s-intake">
     <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-    <h1>Lend your voice, about 4 to 5 minutes</h1>
+    <h1>Lend your voice, about 5 minutes</h1>
     <p class="lede">Say a handful of short fitness commands. It records right in your browser and sends them back automatically. Nothing to install.</p>
     <div class="note hidden" id="appbanner">
       <span><b>Best in your browser.</b> You've opened this inside an app. For the smoothest run (reliable mic + auto-send), tap the <b>&#8943;</b> menu and choose <b>Open in Browser</b> (Safari&nbsp;/&nbsp;Chrome).</span>
@@ -109,13 +109,7 @@
     <label class="field">Your first name or initials
       <input type="text" id="name" placeholder="e.g. Ravi" autocomplete="off" autocapitalize="off" spellcheck="false">
     </label>
-    <fieldset class="modes">
-      <legend>Have you recorded for us before?</legend>
-      <label class="mode"><input type="radio" name="mode" value="returning">
-        <div><b>Yes, I recorded the earlier commands</b><span>Please use the same name as last time, and the same phone or laptop if you can. You'll record the new commands.</span></div></label>
-      <label class="mode"><input type="radio" name="mode" value="newcomer">
-        <div><b>No, this is my first time</b><span>You'll record the full set of commands.</span></div></label>
-    </fieldset>
+    <p class="foot">Recorded for us before? Please use the same name as last time, and the same phone or laptop if you can.</p>
     <p class="foot">Best in a quiet-ish room, phone or laptop held normally. Your natural accent and pace is exactly what helps.</p>
     <button class="btn" id="begin" disabled>Allow microphone &amp; start</button>
     <div class="err hidden" id="micerr"></div>
@@ -170,28 +164,24 @@ const PHRASES = {
   continue_workout:      "continue workout",
   stop_workout:          "stop workout",
   end_workout:           "end workout",
-  start_running_workout: "start running workout",   // legacy 3-word form; anchor take only
+  start_running_workout: "start running workout",   // legacy 3-word form (old data only; no longer recorded)
 };
 // Takes per phrase: 3 for phrases with a close-sounding neighbour, 2 otherwise.
 //   start walking ~ start workout ("w..k" onset), start training ~ start running ("-ning"),
 //   start workout ~ stop workout (first word decides), end workout ~ (start) indoor workout ("en"/"in").
-// Returning speakers already gave 4 takes of every old phrase, so they record the NEW phrases plus ONE
-// "anchor" take of each old phrase in this session (so old and new phrases share session conditions and the
-// model cannot use "which session was this" as a shortcut).
+// One plan for everyone (user 2026-12-24): returning and first-time speakers record the same 36 prompts. A returning
+// speaker's extra takes of the old phrases are harmless (training balances classes) and record old and new phrases in
+// the same session, which is what the old "anchor" takes were for.
 const PLAN = {
-  returning: {
-    takes: { start_walking:3, start_training:3, start_running:3, end_workout:3,
-             start_cycling:2, start_swimming:2, resume_workout:2, continue_workout:2 },
-    anchors: ["start_workout", "stop_workout", "pause_workout", "start_indoor_workout", "start_running_workout"],
-  },
-  newcomer: {
+  full: {
     takes: { start_walking:3, start_workout:3, start_training:3, start_running:3, stop_workout:3, end_workout:3,
              start_cycling:2, start_swimming:2, start_indoor_workout:2, pause_workout:2,
              resume_workout:2, continue_workout:2 },
     anchors: [],
   },
 };
-// Each round asks for a different delivery so repeated takes are genuinely different.
+// Takes of one command are recorded back to back (user 2026-12-24); each take asks for a different delivery,
+// in this order, so repeated takes are genuinely different.
 const ROUNDS = [
   { tag: "r1", hint: "Say it naturally, the way you'd talk to your watch.", dur: 3.0 },
   { tag: "r2", hint: "Say it a little slower and clearer.",                  dur: 3.5 },
@@ -233,21 +223,18 @@ function shuffle(a, rnd) {
 }
 function buildPrompts(mode, name) {
   const plan = PLAN[mode]; if (!plan) throw new Error("unknown mode " + mode);
-  const rnd = seededRng(name + "|" + mode), out = [];
-  for (let r = 1; r <= ROUNDS.length; r++) {
-    const R = ROUNDS[r - 1];
-    let round = Object.keys(plan.takes).filter(l => plan.takes[l] >= r)
-      .map(l => ({ kind: "cmd", label: l, say: PHRASES[l], tag: R.tag, hint: R.hint, dur: R.dur }));
-    if (r === 1) round = round.concat(plan.anchors.map(l => ({ kind: "cmd", label: l, say: PHRASES[l], tag: "anchor", hint: ROUNDS[0].hint, dur: 3.0 })));
-    shuffle(round, rnd);
-    // never two takes of the same phrase back to back across a round boundary
-    if (out.length && round.length > 1 && round[0].label === out[out.length - 1].label) [round[0], round[1]] = [round[1], round[0]];
-    out.push(...round);
-  }
+  const rnd = seededRng(name + "|" + mode);
+  // each command's takes together (natural, slower, quick); command order shuffled per speaker
+  const groups = shuffle(Object.keys(plan.takes), rnd).map(l => ROUNDS.slice(0, plan.takes[l]).map(R =>
+    ({ kind: "cmd", label: l, say: PHRASES[l], tag: R.tag, hint: R.hint, dur: R.dur })));
+  // hard negatives go BETWEEN command groups (never inside one, never first), the free sentence last
   const negs = shuffle(NEG_POOL.slice(), seededRng(name + "|neg")).slice(0, NEG_PER_SPEAKER);
-  for (const [tag, say] of negs) {                  // interleave; never first, so the session starts with a command
-    out.splice(1 + Math.floor(rnd() * out.length), 0, { kind: "neg", label: "unknown", say, tag, hint: NEG_HINT, dur: 3.0 });
-  }
+  const gaps = new Set(shuffle([...Array(groups.length - 1).keys()], rnd).slice(0, negs.length));
+  const out = []; let n = 0;
+  groups.forEach((g, i) => {
+    out.push(...g);
+    if (gaps.has(i)) { const [tag, say] = negs[n++]; out.push({ kind: "neg", label: "unknown", say, tag, hint: NEG_HINT, dur: 3.0 }); }
+  });
   const [ft, fs, fh, fd] = NEG_FREE;
   out.push({ kind: "neg", label: "unknown", say: fs, tag: ft, hint: fh, dur: fd });
   return out;
@@ -537,17 +524,13 @@ function startSession() {
 // ---------- events ----------
 function readyToBegin() {
   const v = $("name").value.trim().replace(/[^A-Za-z0-9]/g, "");
-  const m = document.querySelector('input[name="mode"]:checked');
-  $("begin").disabled = !(v && m);
+  $("begin").disabled = !v;
 }
 $("name").addEventListener("input", readyToBegin);
-document.querySelectorAll('input[name="mode"]').forEach(r => r.addEventListener("change", readyToBegin));
 $("begin").onclick = async () => {
   const v = $("name").value.trim().replace(/[^A-Za-z0-9]/g, "").slice(0, 20);
-  const m = document.querySelector('input[name="mode"]:checked');
   if (!v) { $("name").focus(); return; }
-  if (!m) return;
-  name = v.toLowerCase(); mode = m.value;
+  name = v.toLowerCase(); mode = "full";
   $("begin").disabled = true; $("begin").textContent = "Starting microphone…";
   try { await initMic(); }
   catch (err) {

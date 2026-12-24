@@ -6,14 +6,18 @@ purpose, so nothing here can be pushed over the original by accident.
 
 ## What a speaker records
 
-The intake asks for a name and whether the person recorded the earlier 7-command session.
+The intake asks only for a name (returning speakers are asked to reuse their earlier name and device). Since
+2026-12-24 everyone records the same plan (the returning / first-time split was removed on the user's decision):
 
-| | Returning speaker (recorded before) | First-time speaker |
-|---|---|---|
-| New phrases | start walking, start training, start running, end workout (3 takes each); start cycling, start swimming, resume workout, continue workout (2 each) | all 12 phrases: start walking, start workout, start training, start running, stop workout, end workout (3 each); start cycling, start swimming, start indoor workout, pause workout, resume workout, continue workout (2 each) |
-| Anchors | 1 take each of start workout, stop workout, pause workout, start indoor workout, start running workout | none |
-| Negatives | 5 phrases from a 15-phrase pool (rotated per speaker), interleaved with the commands, plus one free sentence at the end | same |
-| Total | 31 prompts (about 4 minutes) | 36 prompts (about 5 minutes) |
+| | Every speaker |
+|---|---|
+| 3 takes each | start walking, start workout, start training, start running, stop workout, end workout |
+| 2 takes each | start cycling, start swimming, start indoor workout, pause workout, resume workout, continue workout |
+| Negatives | 5 phrases from a 15-phrase pool (rotated per speaker), placed between command blocks, plus one free sentence at the end |
+| Total | 36 prompts (about 5 minutes) |
+
+Each command's takes are recorded back to back (one block per command): take 1 natural, take 2 slower and clearer,
+take 3 quick. The command order is shuffled per speaker (deterministic, seeded by name).
 
 **Why these choices:**
 - **3 takes for close-sounding pairs, 2 for the rest** (user directive): start walking vs start workout
@@ -21,12 +25,10 @@ The intake asks for a name and whether the person recorded the earlier 7-command
   the pair differs by one vowel), start workout vs stop workout (only the first word differs), end workout
   ("end" is the shortest discriminating word and sounds like "and"). Research R4 (speakers matter far more than
   takes per speaker) supports keeping everything else at 2.
-- **Takes are spread across rounds, never back to back,** each round with a different delivery: natural,
-  slower and clearer, quick. Spread-out takes are more independent than four in a row.
-- **Anchors:** returning speakers already gave 4 takes of each old phrase months ago. Recording one take of each
-  old phrase in the new session means old and new phrases both appear under the new session's conditions
-  (device, room, mood), so the model cannot learn "new session = new phrase" as a shortcut. Returning speakers
-  are asked to use the same phone or laptop as last time.
+- **Takes of a command are grouped** (user decision 2026-12-24), each with a different delivery: natural, slower
+  and clearer, quick. (Earlier version spread them across rounds; grouping is easier for speakers to follow.)
+- **Same plan for returning speakers:** they re-record the old phrases too, so old and new phrases both appear under
+  the new session's conditions (device, room, mood) and the model cannot learn "new session = new phrase".
 - **"start running" vs "start running workout":** both mean the start_running intent; the 3-word form exists
   from the earlier session, the 2-word form is new.
 - **Negatives** (`NEG_POOL`): complete phrases that share a word with a real command and then go elsewhere
@@ -80,7 +82,7 @@ always travel in the same part and every part carries its own `meta.json`. Blob 
 ## Test locally before deploying
 
 ```bash
-node test/test_core.mjs              # 84 unit checks: prompt plans, negative rotation, resamplers, WAV, capture
+node test/test_core.mjs              # 58 unit checks: prompt plans, negative rotation, resamplers, WAV, capture
                                      # edges, upload parts (exact zip size, worst case split, every part valid)
 python3 -m http.server 8000          # then open http://localhost:8000 (mic works on localhost);
                                      # upload fails locally by design, use "Download instead (.zip)"

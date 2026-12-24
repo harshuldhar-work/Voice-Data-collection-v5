@@ -9,29 +9,31 @@ const C = ctx.__c; let fails = 0, passes = 0;
 const ok = (cond, msg) => { if (cond) { passes++; console.log("  PASS", msg); } else { fails++; console.log("  FAIL", msg); } };
 
 console.log("T1 prompt plans");
-for (const [mode, expected] of [["returning", 31], ["newcomer", 36]]) {
+for (const [mode, expected] of [["full", 36]]) {
   const P = C.buildPrompts(mode, "ravi"), plan = C.PLAN[mode];
   ok(P.length === expected, `${mode}: ${P.length} prompts (expected ${expected})`);
   const keys = P.map(p => C.clipKey(p, "ravi")); ok(new Set(keys).size === keys.length, `${mode}: all clip file names unique`);
-  let maxRun = 0; for (let i = 1; i < P.length; i++) if (P[i].label !== "unknown" && P[i].label === P[i - 1].label) maxRun++;
-  ok(maxRun === 0, `${mode}: no two takes of the same phrase back to back`);
-  for (const [l, n] of Object.entries(plan.takes)) ok(P.filter(p => p.label === l && p.tag !== "anchor").length === n, `${mode}: ${l} x${n}`);
-  for (const l of plan.anchors) ok(P.filter(p => p.label === l && p.tag === "anchor").length === 1, `${mode}: anchor ${l} x1`);
+  const cmdLabels = P.filter(p => p.kind === "cmd").map(p => p.label);
+  const runs = cmdLabels.filter((l, i) => i === 0 || l !== cmdLabels[i - 1]);
+  ok(runs.length === Object.keys(plan.takes).length && new Set(runs).size === runs.length, `${mode}: every command's takes are together (one block per command)`);
+  ok(Object.keys(plan.takes).every(l => { const t = P.filter(p => p.label === l).map(p => p.tag).join(); return t === ["r1", "r2", "r3"].slice(0, plan.takes[l]).join(); }), `${mode}: takes in order natural, slower, quick`);
+  ok(P.every((p, i) => p.kind !== "neg" || i === 0 || i === P.length - 1 || P[i - 1].label !== P[i + 1].label), `${mode}: no negative splits a command block`);
+  for (const [l, n] of Object.entries(plan.takes)) ok(P.filter(p => p.label === l).length === n, `${mode}: ${l} x${n}`);
   const negs = P.filter(p => p.kind === "neg");
   ok(negs.length === C.NEG_PER_SPEAKER + 1 && P[P.length - 1].tag === "neg_free" && P[0].kind === "cmd", `${mode}: ${C.NEG_PER_SPEAKER} hard negatives + the free sentence last, session starts with a command`);
   ok(negs.slice(0, -1).every(n => C.NEG_POOL.some(([t, s]) => t === n.tag && s === n.say)) && new Set(negs.map(n => n.tag)).size === negs.length, `${mode}: hard negatives come from the pool, no repeats`);
-  ok(P.findIndex(p => p.kind === "neg") < P.length - C.NEG_PER_SPEAKER - 1 || P.slice(0, -1).some((p, i, a) => p.kind === "neg" && i < a.length - 1 && a[i + 1].kind === "cmd"), `${mode}: hard negatives are interleaved, not all at the end`);
+  ok(P.slice(0, -1).some((p, i, a) => p.kind === "neg" && i < a.length - 1 && a[i + 1].kind === "cmd"), `${mode}: hard negatives are interleaved, not all at the end`);
   ok(P.every(p => p.kind === "neg" || C.PHRASES[p.label] === p.say), `${mode}: every command prompt text matches its label`);
   const again = C.buildPrompts(mode, "ravi").map(p => p.label + p.tag).join(), other = C.buildPrompts(mode, "anika").map(p => p.label + p.tag).join();
   ok(again === P.map(p => p.label + p.tag).join(), `${mode}: order deterministic per name`);
   ok(other !== again, `${mode}: order differs across names`);
 }
-const newLabels = Object.keys(C.PLAN.newcomer.takes).sort().join();
-ok(newLabels === "continue_workout,end_workout,pause_workout,resume_workout,start_cycling,start_indoor_workout,start_running,start_swimming,start_training,start_walking,start_workout,stop_workout", "newcomer plan covers exactly the 12 v5 phrases");
+const newLabels = Object.keys(C.PLAN.full.takes).sort().join();
+ok(newLabels === "continue_workout,end_workout,pause_workout,resume_workout,start_cycling,start_indoor_workout,start_running,start_swimming,start_training,start_walking,start_workout,stop_workout", "the plan covers exactly the 12 v5 phrases");
 ok(!JSON.stringify(C.PLAN).match(/hike|hiking|interval|finish/), "no dropped commands (hike/intervals/finish run) among the positives");
 ok(/start, stop, pause, resume, continue, end, workout, running, walking, training, cycling, swimming/.test(C.NEG_FREE[2]), "free-speech negative tells speakers to avoid every command word");
 ok(C.NEG_POOL.every(([, s]) => !Object.values(C.PHRASES).includes(s)), "no hard negative is identical to a command phrase");
-{ const seen = {}; for (let k = 0; k < 300; k++) for (const p of C.buildPrompts("returning", "spk" + k)) if (p.kind === "neg" && p.tag !== "neg_free") seen[p.tag] = (seen[p.tag] || 0) + 1;
+{ const seen = {}; for (let k = 0; k < 300; k++) for (const p of C.buildPrompts("full", "spk" + k)) if (p.kind === "neg" && p.tag !== "neg_free") seen[p.tag] = (seen[p.tag] || 0) + 1;
   const c = Object.values(seen); ok(Object.keys(seen).length === C.NEG_POOL.length && Math.min(...c) > 0.5 * 300 * C.NEG_PER_SPEAKER / C.NEG_POOL.length, `rotation covers all ${C.NEG_POOL.length} hard negatives over 300 speakers (min ${Math.min(...c)}, max ${Math.max(...c)}, ideal ${300 * C.NEG_PER_SPEAKER / C.NEG_POOL.length})`); }
 ok(C.CHAIN === "aa+legacy" && C.twinKey("start_walking/real_ravi_v5_r1.wav") === "start_walking/real_ravi_v5_r1__legacy.wav", "dual output: anti-aliased primary + legacy twin naming");
 
@@ -63,7 +65,7 @@ const worstSession = (mode) => {                   // every clip at its maximum 
   for (const p of P) { const n = Math.round((p.dur + C.PRE_ROLL_S + C.EXT_MAX_S + C.POST_ROLL_S) * 16000); const x = new Float32Array(n); for (let i = 0; i < n; i++) x[i] = (Math.random() * 2 - 1) * 0.3; const w = C.encodeWav(x); files.push([{ name: C.clipKey(p, "testuser"), data: w }, { name: C.twinKey(C.clipKey(p, "testuser")), data: w }]); }
   return files;                                    // units: [take, its legacy twin]
 };
-for (const mode of ["returning", "newcomer"]) {
+for (const mode of ["full"]) {
   const units = worstSession(mode), files = units.flat(), enc = new TextEncoder();
   const metaFor = (arr, i = 99, n = 99) => enc.encode(JSON.stringify({ schema: "v5-collector-2", part: i, parts: n, partClips: arr.map(f => f.name), clips: files.map(f => ({ file: f.name, label: "x", dur_s: 3.123, legacy_vs_aa_diff_db: -12.345 })) }, null, 1));
   const total = C.zipSize(files);
